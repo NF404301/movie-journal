@@ -20,10 +20,13 @@ document.addEventListener('click',async e=>{
     d.setMonth(d.getMonth()+Number(b.dataset.monthStep));studioMonth=d.toLocaleDateString('sv-SE').slice(0,7);
     dayFilter='';renderHomeCalendar();$('#home-month [data-month-step="'+b.dataset.monthStep+'"]').focus();return;
   }
+  if(b.dataset.weekDate){
+    dayFilter=b.dataset.weekDate;studioMonth=dayFilter.slice(0,7);$('#full-calendar').open=true;renderHomeCalendar();return;
+  }
   if(b.dataset.day){dayFilter=b.dataset.day;renderHomeCalendar();$('#home-month [data-day="'+dayFilter+'"]').focus();return;}
   const tab=b.dataset.openTab||b.dataset.tab;
   if(tab){
-    studioTab=tab;entityType=tab==='去过的地点'?'places':'people';entityId='';browseKey='';cityFilter='';
+    studioTab=tab;entityType=tab==='去过的地点'?'places':'people';entityId='';browseKey=b.dataset.groupKey||'';cityFilter='';
     renderStudio();if(!$('#studio').open)$('#studio').showModal();return;
   }
   if(!b.closest('#studio'))return;
@@ -74,4 +77,8 @@ document.addEventListener('click',async e=>{
     if(b.dataset.itemAction==='移出'){collection.items.splice(i,1);if(collection.cover===item.movie)collection.cover=null;}
   }else return;
   await studioSave(records,next);
+});
+
+document.querySelector('#full-calendar').addEventListener('toggle',event=>{
+  if(event.currentTarget.open) renderHomeCalendar();
 });

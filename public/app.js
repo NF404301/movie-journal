@@ -55,6 +55,7 @@ function render(){
  renderLibrary(filtered);
  if($('#studio').open)renderStudio();
  visibleIds = filtered.map(r => r.id);
+ $('#exit-manage').hidden=!managing;
  $('#batch-actions').hidden = !managing;
  $('#manage').textContent = managing ? '取消管理' : '批量管理';
  $('#bulk-delete').textContent = '删除所选（' + selection.size + '）';
@@ -68,7 +69,8 @@ function render(){
  $('#timeline').innerHTML=html||`<div class="empty"><span>✧</span><h3>${records.some(r=>!r.deleted_at)?'还没找到这段回忆':'从一场电影开始'}</h3><p>${records.length?'试试其他片名、人物或地点。':'记下电影，也记下那天的自己。'}</p><button class="secondary" data-action="${records.length?'clear':'new'}">${records.length?'查看全部回忆':'记第一场电影'}</button></div>`;
  document.querySelectorAll('[data-filter]').forEach(b=>{b.classList.toggle('active',b.dataset.filter===filter);b.setAttribute('aria-pressed',String(b.dataset.filter===filter));});
 }
-$('#manage').onclick = () => { managing = !managing; selection.clear(); render(); };
+$('#manage').onclick = () => { $('#manage').closest('details').open=false; managing = !managing; selection.clear(); render(); };
+$('#exit-manage').onclick=()=>{managing=false;selection.clear();render();};
 $('#select-visible').onclick = () => { visibleIds.forEach(id => selection.add(id)); render(); };
 $('#kind-filter').onclick = event => {
   const button = event.target.closest('button[data-kind]');
@@ -204,7 +206,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');c
  if(b.dataset.result!==undefined)selectMovie(Number(b.dataset.result));
  if(b.dataset.action==='new')showEditor();
  if(b.dataset.action==='settings')settings();
- if(b.dataset.action==='home'||b.dataset.action==='clear'){query='';filter='全部';$('#year-filter').value='';$('#rating-filter').value='';selectedKind='';selection.clear();$('#search').value='';render();window.scrollTo({top:0,behavior:'smooth'});}
+ if(b.dataset.action==='home'||b.dataset.action==='clear'){if(b.dataset.action==='home')location.hash='';managing=false;query='';filter='全部';$('#year-filter').value='';$('#rating-filter').value='';selectedKind='';selection.clear();$('#search').value='';render();window.scrollTo({top:0,behavior:'smooth'});}
  if(b.dataset.edit){$('#detail').close();showEditor(b.dataset.edit);}
  if(b.dataset.delete){$('#delete-confirm').innerHTML=`<div class="delete-confirm">将这条回忆移入回收站？<br><button class="secondary" data-cancel-delete>保留</button><button class="danger" data-confirm-delete="${escape(b.dataset.delete)}">确认删除</button></div>`;}
  if(b.hasAttribute('data-cancel-delete'))$('#delete-confirm').innerHTML='';

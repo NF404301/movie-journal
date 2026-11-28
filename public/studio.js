@@ -67,12 +67,22 @@ function renderHomeCalendar(){
     label=(incomplete?'最近有确切日期的一场':'上次观影')+' · '+(days===0?'今天':days===1?'昨天（1 天前）':days+' 天前')+' · 《'+last.title+'》';
   }
   $('#since-watch').textContent=label;
-  $('#home-month').innerHTML=calendarPanel();
+  const monday=new Date(today+'T12:00:00');
+  monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
+  $('#home-week').innerHTML=['一','二','三','四','五','六','日'].map((weekday,index)=>{
+    const day=new Date(monday);
+    day.setDate(day.getDate()+index);
+    const date=day.toLocaleDateString('sv-SE');
+    const count=rows.filter(r=>r.date===date).length;
+    return '<button data-week-date="'+date+'" aria-label="'+date+'，'+count+' 场" '+
+      (date===today?'aria-current="date" ':'')+(count?'':'disabled')+'><small>'+weekday+'</small><b>'+day.getDate()+'</b>'+
+      (count?'<i aria-hidden="true"></i>':'')+'</button>';
+  }).join('');
+  if($('#full-calendar').open) $('#home-month').innerHTML=calendarPanel();
 }
 let browseKey='';
-function browsePanel(){
-  const peopleTab=entityType==='people',groups=new Map();
-  const rows=activeEvents();
+function browseGroups(rows,peopleTab){
+  const groups=new Map();
   for(const r of rows){
     let entries;
     if(peopleTab){
@@ -87,6 +97,10 @@ function browsePanel(){
       groups.get(key).rows.push(r);
     }
   }
+  return groups;
+}
+function browsePanel(){
+  const rows=activeEvents(),peopleTab=entityType==='people',groups=browseGroups(rows,peopleTab);
   const entries=[...groups].sort((a,b)=>b[1].rows.length-a[1].rows.length);
   const selected=groups.get(browseKey);
   const choices=entries.map(([key,g])=>'<button class="secondary" data-browse="'+escape(key)+'" aria-pressed="'+(key===browseKey)+'">'+escape(g.name)+' · '+g.rows.length+' 场</button>').join('');

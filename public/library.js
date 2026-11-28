@@ -1,6 +1,7 @@
 let libraryView = 'timeline';
 try { libraryView = localStorage.getItem('journal-view') || 'timeline'; } catch {}
-let randomId, pageLimit = 36;
+let pageLimit = 36;
+let displayedDay;
 function historyOrder(a,b) {
   return b.date.localeCompare(a.date) || String(b.created_at||'').localeCompare(String(a.created_at||'')) || b.id.localeCompare(a.id);
 }
@@ -16,13 +17,9 @@ function renderLibrary(filtered) {
   const metrics=[['all','累计观影',active.length],['year','今年观影',active.filter(r=>r.date.startsWith(year)).length],['cinema','影院观影',active.filter(r=>r.method==='影院').length]];
   $('#metrics').title='累计按实际观看场次计算，重温另计一场。今年按观影年份统计，影院仅计观看方式为影院的记录。';
   $('#metrics').innerHTML=metrics.map(([id,label,n])=>'<button data-metric="'+id+'"><strong>'+n+'</strong>'+label+'</button>').join('');
-  $('#recent').innerHTML=active.length?'<h2>最近观影</h2><div class="recent-grid">'+active.slice(0,6).map(r=>eventLink(r)).join('')+'</div>':'<button class="secondary" data-action="new">记下第一场观影</button>';
-  const anniversaries=active.filter(r=>r.date.length===10 && r.date.slice(0,4)<year && r.date.slice(5)===today.slice(5));
-  $('#memories').closest('details').hidden=!active.length;
-  const sameDay=anniversaries.map(r=>eventLink(r)+ (r.memory?'<p>'+escape(r.memory)+'</p>':'')).join('');
-  if(!active.some(r=>r.id===randomId)) randomId=active[Math.floor(Math.random()*active.length)]?.id;
-  const random=active.find(r=>r.id===randomId);
-  $('#memories').innerHTML=(sameDay?'<h2>那年今日</h2>'+sameDay:'')+(random?'<h2>随机拾忆</h2>'+eventLink(random)+(random.memory?'<p>'+escape(random.memory)+'</p>':'')+(active.length>1?'<button id="shuffle" class="secondary">换一段</button>':'<small>目前只有这一场回忆</small>'):'');
+  $('#recent').innerHTML=active.length ? eventLink(active[0]) : '<p>还没有观影记录</p>';
+  renderDailyMemory(active,today);
+  renderHomeGroups(active);
   const wall=libraryView==='wall' && !managing;
   $('#wall').hidden=!wall;
   $('#timeline').hidden=wall && filtered.length>0;
@@ -50,7 +47,6 @@ document.addEventListener('click',event=>{
   const b=event.target.closest('button');if(!b)return;
   if(b.id==='switch-view'){libraryView=libraryView==='wall'?'timeline':'wall';try{localStorage.setItem('journal-view',libraryView);}catch{} render();}
   if(b.id==='more-items'){pageLimit+=36;render();}
-  if(b.id==='shuffle'){const pool=records.filter(r=>!r.deleted_at && r.id!==randomId);if(pool.length)randomId=pool[Math.floor(Math.random()*pool.length)].id;render();}
   if(b.dataset.work)openWork(b.dataset.work);
   if(b.dataset.event)showDetail(b.dataset.event);
   if(b.dataset.rewatch){
@@ -63,4 +59,91 @@ document.addEventListener('click',event=>{
     query='';$('#search').value='';filter=b.dataset.metric==='cinema'?'影院':'全部';$('#year-filter').value=b.dataset.metric==='year'?new Date().getFullYear():'';
     $('#rating-filter').value='';selectedKind='';selection.clear();render();location.hash='library';
   }
+});
+
+function renderDailyMemory(active,today) {
+  displayedDay=today;
+  const card=$('#memories');
+  if(!active.length){
+    card.innerHTML='<h2 id="daily-title">记下第一场观影</h2><p>看了哪部电影？那天和谁在一起？</p><button class="primary" data-action="new">记一场</button>';
+    return;
+  }
+  const anniversary=active.filter(r=>r.date.length===10 && r.date<today && r.date.slice(5)===today.slice(5));
+  const candidates=anniversary.length ? anniversary : active;
+  const written=candidates.filter(r=>(r.memory||r.review||'').trim());
+  const pool=written.length ? written : candidates;
+  const day=Math.floor(Date.parse(today)/86400000);
+  let chosen=pool[day%pool.length];
+  try {
+    const saved=JSON.parse(localStorage.getItem('journal-daily-pick'));
+    if(saved?.day===today) chosen=pool.find(r=>r.id===saved.id)||chosen;
+    localStorage.setItem('journal-daily-pick',JSON.stringify({day:today,id:chosen.id}));
+  } catch {}
+  const meta=[chosen.date,people(chosen),locationText(chosen)].filter(Boolean).join(' · ');
+  const words=chosen.memory||chosen.review;
+  card.innerHTML='<h2 id="daily-title">'+(anniversary.length?'那年今日':'每日回忆')+'</h2>'+
+    '<button class="daily-story" data-event="'+escape(chosen.id)+'"><span>'+
+    (words?'<span class="daily-quote">'+escape(words)+'</span>':'')+
+    '<strong>《'+escape(chosen.title)+'》</strong><small>'+escape(meta)+'</small></span>'+poster(chosen)+'</button>'+
+    '<button class="secondary" data-append="'+escape(chosen.id)+'">补一句</button>';
+}
+
+function renderHomeGroups(active) {
+  const links=[];
+  for(const peopleTab of [true,false]){
+    const groups=[...browseGroups(active,peopleTab)].sort((a,b)=>b[1].rows.length-a[1].rows.length);
+    if(!groups.length)continue;
+    const [key,group]=groups[0];
+    const title=peopleTab?'一起看过的人':'去过的地点';
+    const label=(peopleTab?'和':'在')+group.name+(peopleTab?'一起看过的':'看过的')+group.rows.length+'场';
+    links.push('<button data-open-tab="'+title+'" data-group-key="'+escape(key)+'">'+escape(label)+'</button>');
+  }
+  $('#home-groups').hidden=!links.length;
+  $('#home-groups').innerHTML=links.join('');
+}
+
+function updateLibraryRoute() {
+  const library=location.hash==='#library';
+  $('#dashboard').hidden=library;
+  $('#library-page').hidden=!library;
+  for(const [item,selected] of [[$('#library-nav'),library],[$('.bottom-nav [data-action="home"]'),!library]]){
+    item.classList.toggle('selected',selected);
+    if(selected)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current');
+  }
+  if(library)$('#library').focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',updateLibraryRoute);
+window.addEventListener('pageshow',updateLibraryRoute);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden && displayedDay && displayedDay!==new Date().toLocaleDateString('sv-SE'))render();
+});
+
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-append]');
+  if(!button)return;
+  const row=records.find(r=>r.id===button.dataset.append && !r.deleted_at);
+  if(!row)return;
+  const form=$('#append-form');
+  form.reset();
+  form.dataset.id=row.id;
+  $('#append-label').textContent='写给《'+row.title+'》的一句话';
+  $('#append-status').textContent='';
+  $('#append-memory').showModal();
+});
+document.querySelector('#append-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const form=event.currentTarget, submit=form.querySelector('[type=submit]');
+  const row=records.find(r=>r.id===form.dataset.id && !r.deleted_at);
+  const note=form.elements.note.value.trim();
+  if(!row || !note){$('#append-status').textContent=row?'请先写下一句话。':'这条回忆已移除。';return;}
+  const memory=[row.memory,note].filter(Boolean).join('\n\n');
+  if(memory.length>5000){$('#append-status').textContent='追加后超过 5000 字，请缩短文字。';return;}
+  const updated={...row,memory,updated_at:new Date().toISOString()};
+  submit.disabled=true;
+  try {
+    if(await persist(records.map(r=>r.id===row.id?updated:r),{record:updated,previousId:row.id})){
+      $('#append-memory').close();render();toast('已追加到这段回忆');
+    }else $('#append-status').textContent='尚未保存，请保留文字并重试。';
+  }finally{submit.disabled=false;}
 });
